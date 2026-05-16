@@ -151,12 +151,20 @@ it('returns conflict status on a failed merge', function () {
         ->and($result->conflictedFiles)->toBe(['src/Foo.php', 'src/Bar.php']);
 });
 
-it('aborts the merge on conflict', function () {
+it('leaves the merge in progress on conflict so the user can resolve it', function () {
     $this->git->withMergeResult(new MergeResult(false, false, []));
 
     $this->operation->execute(makeTemplateConfig());
 
-    expect($this->git->calls)->toContain('abortMerge');
+    expect($this->git->called('abortMerge'))->toBeFalse();
+});
+
+it('writes sync state with the backup branch name on conflict', function () {
+    $this->git->withMergeResult(new MergeResult(false, false, []));
+
+    $this->operation->execute(makeTemplateConfig());
+
+    expect($this->git->called('writeSyncState'))->toBeTrue();
 });
 
 it('does not commit on conflict', function () {
@@ -165,4 +173,70 @@ it('does not commit on conflict', function () {
     $this->operation->execute(makeTemplateConfig());
 
     expect($this->git->called('commit'))->toBeFalse();
+});
+
+// --- Continue ---
+
+it('continues a paused merge by committing and clearing sync state', function () {
+    $this->git->withInMergeState('backup/before-template-update-2026-05-16');
+
+    $result = $this->operation->continueMerge(makeTemplateConfig(['deleteOnSuccess' => false]));
+
+    expect($result->status)->toBe(SyncStatus::Success)
+        ->and($this->git->called('commit'))->toBeTrue()
+        ->and($this->git->called('clearSyncState'))->toBeTrue();
+});
+
+it('restores excluded paths before committing when continuing', function () {
+    $this->git->withInMergeState('backup/before-template-update-2026-05-16');
+
+    $this->operation->continueMerge(makeTemplateConfig(['excludedPaths' => ['README.md']]));
+
+    $restorePos = array_search('restoreFiles:README.md', $this->git->calls);
+    $commitPos = array_search(
+        collect($this->git->calls)->first(fn ($c) => str_starts_with($c, 'commit')),
+        $this->git->calls
+    );
+
+    expect($restorePos)->not->toBeFalse()
+        ->and($restorePos)->toBeLessThan($commitPos);
+});
+
+it('deletes the backup branch on continue when delete_on_success is true', function () {
+    $this->git->withInMergeState('backup/before-template-update-2026-05-16');
+
+    $result = $this->operation->continueMerge(makeTemplateConfig(['deleteOnSuccess' => true]));
+
+    expect($this->git->called('deleteBranch'))->toBeTrue()
+        ->and($result->preservedBackupBranch)->toBeNull();
+});
+
+it('handles continue when no backup branch was preserved', function () {
+    $this->git->withInMergeState('');
+
+    $result = $this->operation->continueMerge(makeTemplateConfig(['backupEnabled' => false]));
+
+    expect($result->status)->toBe(SyncStatus::Success)
+        ->and($this->git->called('deleteBranch'))->toBeFalse();
+});
+
+// --- Abort ---
+
+it('aborts a paused merge and clears sync state', function () {
+    $this->git->withInMergeState('backup/before-template-update-2026-05-16');
+
+    $result = $this->operation->abort();
+
+    expect($result->status)->toBe(SyncStatus::Aborted)
+        ->and($this->git->called('abortMerge'))->toBeTrue()
+        ->and($this->git->called('clearSyncState'))->toBeTrue();
+});
+
+it('preserves the backup branch on abort', function () {
+    $this->git->withInMergeState('backup/before-template-update-2026-05-16');
+
+    $result = $this->operation->abort();
+
+    expect($result->preservedBackupBranch)->toBe('backup/before-template-update-2026-05-16')
+        ->and($this->git->called('deleteBranch'))->toBeFalse();
 });

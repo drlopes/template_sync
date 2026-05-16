@@ -24,4 +24,9 @@ class SyncResult
     {
         return new self(SyncStatus::Conflict, $conflictedFiles, $preservedBackupBranch);
     }
+
+    public static function aborted(?string $preservedBackupBranch = null): self
+    {
+        return new self(SyncStatus::Aborted, preservedBackupBranch: $preservedBackupBranch);
+    }
 }

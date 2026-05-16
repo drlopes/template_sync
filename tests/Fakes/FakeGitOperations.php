@@ -15,6 +15,12 @@ class FakeGitOperations implements GitOperations
 
     private MergeResult $mergeResult;
 
+    private bool $inMergeState = false;
+
+    private ?string $syncState = null;
+
+    private array $conflictedFiles = [];
+
     public function __construct()
     {
         $this->mergeResult = new MergeResult(true, false);
@@ -23,6 +29,21 @@ class FakeGitOperations implements GitOperations
     public function withUncommittedChanges(): static
     {
         $this->uncommittedChanges = true;
+
+        return $this;
+    }
+
+    public function withInMergeState(?string $syncState = ''): static
+    {
+        $this->inMergeState = true;
+        $this->syncState = $syncState;
+
+        return $this;
+    }
+
+    public function withConflictedFiles(array $files): static
+    {
+        $this->conflictedFiles = $files;
 
         return $this;
     }
@@ -96,13 +117,15 @@ class FakeGitOperations implements GitOperations
     public function abortMerge(): void
     {
         $this->calls[] = 'abortMerge';
+        $this->inMergeState = false;
+        $this->conflictedFiles = [];
     }
 
     public function getConflictedFiles(): array
     {
         $this->calls[] = 'getConflictedFiles';
 
-        return [];
+        return $this->conflictedFiles;
     }
 
     public function hasStagedChanges(): bool
@@ -120,5 +143,32 @@ class FakeGitOperations implements GitOperations
     public function commit(string $message): void
     {
         $this->calls[] = "commit:{$message}";
+    }
+
+    public function isInMergeState(): bool
+    {
+        $this->calls[] = 'isInMergeState';
+
+        return $this->inMergeState;
+    }
+
+    public function writeSyncState(string $contents): void
+    {
+        $this->calls[] = "writeSyncState:{$contents}";
+        $this->syncState = $contents;
+        $this->inMergeState = true;
+    }
+
+    public function readSyncState(): ?string
+    {
+        $this->calls[] = 'readSyncState';
+
+        return $this->syncState;
+    }
+
+    public function clearSyncState(): void
+    {
+        $this->calls[] = 'clearSyncState';
+        $this->syncState = null;
     }
 }

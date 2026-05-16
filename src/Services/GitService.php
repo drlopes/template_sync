@@ -95,4 +95,44 @@ class GitService implements GitOperations
     {
         $this->executor->run(['git', 'commit', '-m', $message]);
     }
+
+    public function isInMergeState(): bool
+    {
+        return file_exists($this->gitDir().'/MERGE_HEAD');
+    }
+
+    public function writeSyncState(string $contents): void
+    {
+        file_put_contents($this->syncStateFile(), $contents);
+    }
+
+    public function readSyncState(): ?string
+    {
+        $file = $this->syncStateFile();
+
+        if (! file_exists($file)) {
+            return null;
+        }
+
+        return file_get_contents($file) ?: null;
+    }
+
+    public function clearSyncState(): void
+    {
+        $file = $this->syncStateFile();
+
+        if (file_exists($file)) {
+            unlink($file);
+        }
+    }
+
+    private function gitDir(): string
+    {
+        return trim($this->executor->run('git rev-parse --git-dir')->output());
+    }
+
+    private function syncStateFile(): string
+    {
+        return $this->gitDir().'/TEMPLATE_SYNC_STATE';
+    }
 }

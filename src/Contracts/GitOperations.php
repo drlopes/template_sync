@@ -29,4 +29,12 @@ interface GitOperations
     public function restoreFiles(array $paths): void;
 
     public function commit(string $message): void;
+
+    public function isInMergeState(): bool;
+
+    public function writeSyncState(string $contents): void;
+
+    public function readSyncState(): ?string;
+
+    public function clearSyncState(): void;
 }

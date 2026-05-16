@@ -44,18 +44,47 @@ class TemplateSyncOperation
         }
 
         if (! $mergeResult->isSuccessful()) {
-            $this->git->abortMerge();
+            $this->git->writeSyncState((string) $backupBranchName);
 
             return SyncResult::conflict($mergeResult->getConflictedFiles(), $backupBranchName);
         }
 
+        return $this->finalize($config, $backupBranchName, $emit);
+    }
+
+    public function continueMerge(TemplateConfig $config, ?Closure $progress = null): SyncResult
+    {
+        $emit = $progress ?? static fn (string $msg) => null;
+
+        $backupBranchName = $this->git->readSyncState();
+        $backupBranchName = $backupBranchName === '' ? null : $backupBranchName;
+
+        return $this->finalize($config, $backupBranchName, $emit);
+    }
+
+    public function abort(): SyncResult
+    {
+        $backupBranchName = $this->git->readSyncState();
+        $backupBranchName = $backupBranchName === '' || $backupBranchName === null ? null : $backupBranchName;
+
+        $this->git->abortMerge();
+        $this->git->clearSyncState();
+
+        return SyncResult::aborted($backupBranchName);
+    }
+
+    private function finalize(TemplateConfig $config, ?string $backupBranchName, Closure $emit): SyncResult
+    {
         if (! empty($config->excludedPaths)) {
             $emit('  Restoring excluded paths to local versions...');
             $this->git->restoreFiles($config->excludedPaths);
         }
 
+        $ref = "{$config->remoteName}/{$config->branch}";
         $emit('  Committing merged changes...');
         $this->git->commit("chore: sync changes from template ({$ref})");
+
+        $this->git->clearSyncState();
 
         if ($backupBranchName && $config->backup->deleteOnSuccess) {
             $this->git->deleteBranch($backupBranchName);

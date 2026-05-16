@@ -51,8 +51,32 @@ The command will:
 1. Add the template remote if it is missing
 2. Create a backup branch (e.g. `backup/before-template-update-2025-05-16`) so you have a restore point
 3. Fetch and merge the template branch
-4. If the merge conflicts, abort it and report the conflicting files — the backup branch is preserved
+4. If the merge conflicts, **pause** with the merge in progress so you can resolve the conflicts yourself (see below)
 5. If the merge succeeds, restore any excluded paths to their local versions, then commit
+
+### Resolving conflicts
+
+When the merge runs into conflicts, the command stops and leaves the repository in a mid-merge state — your working tree contains the conflict markers, just like a normal `git merge`. You then have two options:
+
+**Finish the sync** — fix the conflicts in your editor, stage the resolved files, and continue:
+
+```bash
+# edit the conflicted files...
+git add <resolved files>
+php artisan template:update --continue
+```
+
+`--continue` re-applies your excluded paths, creates the sync commit, and cleans up the backup branch if `delete_on_success` is enabled.
+
+**Abort the sync** — discard the merge and return to where you were:
+
+```bash
+php artisan template:update --abort
+```
+
+`--abort` runs `git merge --abort` and leaves the backup branch in place so you can still inspect it.
+
+While a sync is paused, re-running `php artisan template:update` without a flag will refuse to start a new sync and remind you to use `--continue` or `--abort`.
 
 ## Configuration
 
@@ -117,7 +141,7 @@ Use `excluded_paths` for files your project has customised and should never rece
 
 ### Backup branch
 
-Before every sync, a branch named `{prefix}-{date}` (e.g. `backup/before-template-update-2025-05-16`) is created at your current HEAD. If the merge conflicts or something goes wrong, checkout that branch to get back to your previous state. Set `delete_on_success` to `false` to keep it even after a clean sync.
+Before every sync, a branch named `{prefix}-{date}` (e.g. `backup/before-template-update-2025-05-16`) is created at your current HEAD as a safety net. It is preserved whenever the sync pauses on conflicts or is aborted, so you can always `git checkout` it to get back to your previous state. Set `delete_on_success` to `false` to keep it even after a clean sync.
 
 ## Testing
 
