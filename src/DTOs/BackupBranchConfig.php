@@ -12,7 +12,7 @@ class BackupBranchConfig
         public readonly bool $deleteOnSuccess,
     ) {}
 
-    public function branchName(DateTimeInterface $date = null): string
+    public function branchName(?DateTimeInterface $date = null): string
     {
         $date ??= now();
 
