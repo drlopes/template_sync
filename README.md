@@ -1,69 +1,123 @@
-# :package_description
+# Template Sync
 
-[![Latest Version on Packagist](https://img.shields.io/packagist/v/:vendor_slug/:package_slug.svg?style=flat-square)](https://packagist.org/packages/:vendor_slug/:package_slug)
-[![GitHub Tests Action Status](https://img.shields.io/github/actions/workflow/status/:vendor_slug/:package_slug/run-tests.yml?branch=main&label=tests&style=flat-square)](https://github.com/:vendor_slug/:package_slug/actions?query=workflow%3Arun-tests+branch%3Amain)
-[![GitHub Code Style Action Status](https://img.shields.io/github/actions/workflow/status/:vendor_slug/:package_slug/fix-php-code-style-issues.yml?branch=main&label=code%20style&style=flat-square)](https://github.com/:vendor_slug/:package_slug/actions?query=workflow%3A"Fix+PHP+code+style+issues"+branch%3Amain)
-[![Total Downloads](https://img.shields.io/packagist/dt/:vendor_slug/:package_slug.svg?style=flat-square)](https://packagist.org/packages/:vendor_slug/:package_slug)
-<!--delete-->
----
-This repo can be used to scaffold a Laravel package. Follow these steps to get started:
+[![Latest Version on Packagist](https://img.shields.io/packagist/v/drlopes/template-sync.svg?style=flat-square)](https://packagist.org/packages/drlopes/template-sync)
+[![GitHub Tests Action Status](https://img.shields.io/github/actions/workflow/status/drlopes/template-sync/run-tests.yml?branch=main&label=tests&style=flat-square)](https://github.com/drlopes/template-sync/actions?query=workflow%3Arun-tests+branch%3Amain)
+[![GitHub Code Style Action Status](https://img.shields.io/github/actions/workflow/status/drlopes/template-sync/fix-php-code-style-issues.yml?branch=main&label=code%20style&style=flat-square)](https://github.com/drlopes/template-sync/actions?query=workflow%3A"Fix+PHP+code+style+issues"+branch%3Amain)
+[![Total Downloads](https://img.shields.io/packagist/dt/drlopes/template-sync.svg?style=flat-square)](https://packagist.org/packages/drlopes/template-sync)
 
-1. Press the "Use this template" button at the top of this repo to create a new repo with the contents of this skeleton.
-2. Run "php ./configure.php" to run a script that will replace all placeholders throughout all the files.
-3. Have fun creating your package.
-4. If you need help creating a package, consider picking up our <a href="https://laravelpackage.training">Laravel Package Training</a> video course.
----
-<!--/delete-->
-This is where your description should go. Limit it to a paragraph or two. Consider adding a small example.
-
-## Support us
-
-[<img src="https://github-ads.s3.eu-central-1.amazonaws.com/:package_name.jpg?t=1" width="419px" />](https://spatie.be/github-ad-click/:package_name)
-
-We invest a lot of resources into creating [best in class open source packages](https://spatie.be/open-source). You can support us by [buying one of our paid products](https://spatie.be/open-source/support-us).
-
-We highly appreciate you sending us a postcard from your hometown, mentioning which of our package(s) you are using. You'll find our address on [our contact page](https://spatie.be/about-us). We publish all received postcards on [our virtual postcard wall](https://spatie.be/open-source/postcards).
+A Laravel package that keeps your project in sync with the template repository it was created from. Run one command to pull in the latest changes from your template — conflicts are caught, local overrides are preserved, and a backup branch is created before every sync.
 
 ## Installation
 
-You can install the package via composer:
-
 ```bash
-composer require :vendor_slug/:package_slug
+composer require drlopes/template-sync
 ```
 
-You can publish and run the migrations with:
+Publish the config file:
 
 ```bash
-php artisan vendor:publish --tag=":package_slug-migrations"
-php artisan migrate
-```
-
-You can publish the config file with:
-
-```bash
-php artisan vendor:publish --tag=":package_slug-config"
-```
-
-This is the contents of the published config file:
-
-```php
-return [
-];
-```
-
-Optionally, you can publish the views using
-
-```bash
-php artisan vendor:publish --tag=":package_slug-views"
+php artisan vendor:publish --tag="template-sync-config"
 ```
 
 ## Usage
 
-```php
-$:variable = new VendorName\Skeleton();
-echo $:variable->echoPhrase('Hello, VendorName!');
+### 1. Connect to your template
+
+Run the interactive setup command once. It prompts for your template repository URL and preferences, writes `config/template-sync.php`, and adds the git remote:
+
+```bash
+php artisan template:connect
 ```
+
+You will be asked for:
+
+- **Template repository URL** — the GitHub/GitLab URL of the template repo
+- **Remote name** — the git remote name to use (default: `template`)
+- **Branch** — which branch on the template to merge from (default: `main`)
+- **Allow unrelated histories** — pass `--allow-unrelated-histories` to git merge; needed when the repo was created from a GitHub template
+- **Auto-delete backup branch** — whether to remove the backup branch after a successful sync
+- **Excluded paths** — files to keep at your local version even when the template changes them
+
+### 2. Sync template changes
+
+Pull in the latest changes from the template at any time:
+
+```bash
+php artisan template:update
+```
+
+The command will:
+
+1. Add the template remote if it is missing
+2. Create a backup branch (e.g. `backup/before-template-update-2025-05-16`) so you have a restore point
+3. Fetch and merge the template branch
+4. If the merge conflicts, abort it and report the conflicting files — the backup branch is preserved
+5. If the merge succeeds, restore any excluded paths to their local versions, then commit
+
+## Configuration
+
+```php
+// config/template-sync.php
+
+return [
+
+    /*
+     * The name of the git remote pointing to the template repository.
+     */
+    'remote_name' => 'template',
+
+    /*
+     * The URL of the template repository.
+     * Set this manually or run: php artisan template:connect
+     */
+    'url' => null,
+
+    /*
+     * The branch on the template repository to merge from.
+     */
+    'branch' => 'main',
+
+    /*
+     * Merge strategy. Currently only 'merge' is supported.
+     */
+    'merge_strategy' => 'merge',
+
+    /*
+     * Whether to pass --allow-unrelated-histories to git merge.
+     * Enable this if git refuses to merge due to unrelated histories
+     * (common when the repo was created from a GitHub template).
+     */
+    'allow_unrelated_histories' => false,
+
+    /*
+     * Backup branch settings. A backup branch is created before every
+     * sync so you have a restore point if anything goes wrong.
+     */
+    'backup_branch' => [
+        'enabled' => true,
+        'prefix' => 'backup/before-template-update',
+        'delete_on_success' => true,
+    ],
+
+    /*
+     * Paths to keep at their local version even when the template changes them.
+     * After merging, these files are restored to HEAD before committing.
+     */
+    'excluded_paths' => [
+        // 'README.md',
+        // '.env.example',
+    ],
+
+];
+```
+
+### Excluded paths
+
+Use `excluded_paths` for files your project has customised and should never receive template updates. After every successful merge, those files are restored to your local version before the commit is made, so template changes to them are silently dropped.
+
+### Backup branch
+
+Before every sync, a branch named `{prefix}-{date}` (e.g. `backup/before-template-update-2025-05-16`) is created at your current HEAD. If the merge conflicts or something goes wrong, checkout that branch to get back to your previous state. Set `delete_on_success` to `false` to keep it even after a clean sync.
 
 ## Testing
 
@@ -85,7 +139,7 @@ Please review [our security policy](../../security/policy) on how to report secu
 
 ## Credits
 
-- [:author_name](https://github.com/:author_username)
+- [Daniel Lopes](https://github.com/drlopes)
 - [All Contributors](../../contributors)
 
 ## License
